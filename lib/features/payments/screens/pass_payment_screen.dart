@@ -7,6 +7,7 @@ import '../../../core/constants/gabon_locations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/network/api_providers.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../houses/providers/house_provider.dart';
 
 class PassPaymentScreen extends ConsumerStatefulWidget {
   const PassPaymentScreen({super.key});
@@ -281,6 +282,8 @@ class _PassPaymentScreenState extends ConsumerState<PassPaymentScreen> {
         if (mounted) {
           setState(() => _isPolling = false);
           ref.invalidate(authProvider);
+          ref.invalidate(housesProvider);
+          ref.invalidate(houseDetailProvider);
 
           showDialog(
             context: context,

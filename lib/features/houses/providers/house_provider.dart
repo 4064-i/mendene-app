@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_providers.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../models/house_model.dart';
 
 class HouseFilter {
@@ -71,6 +72,8 @@ class HouseFilterNotifier extends Notifier<HouseFilter> {
 }
 
 final housesProvider = FutureProvider<List<HouseModel>>((ref) async {
+  ref.watch(authProvider.select((s) => s.value?.id));
+  ref.watch(authProvider.select((s) => s.value?.passExpiresAt));
   final filter = ref.watch(houseFilterProvider);
   final dio = ref.read(apiClientProvider).dio;
 
@@ -115,6 +118,8 @@ final housesProvider = FutureProvider<List<HouseModel>>((ref) async {
 
 final houseDetailProvider =
     FutureProvider.family<HouseModel, int>((ref, id) async {
+  ref.watch(authProvider.select((s) => s.value?.id));
+  ref.watch(authProvider.select((s) => s.value?.passExpiresAt));
   final dio = ref.read(apiClientProvider).dio;
   final res = await dio.get('/houses/$id');
   return HouseModel.fromJson(Map<String, dynamic>.from(res.data as Map));
