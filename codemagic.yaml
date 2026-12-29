@@ -49,8 +49,10 @@ workflows:
               --certificate-key=@env:CERTIFICATE_PRIVATE_KEY \
               --create
           else
+            ssh-keygen -t rsa -b 2048 -m PEM -f /tmp/ios_cert_key.pem -q -N ""
             app-store-connect fetch-signing-files "$BUNDLE_ID" \
               --type IOS_APP_STORE \
+              --certificate-key=@file:/tmp/ios_cert_key.pem \
               --create
           fi
       - name: Add certificates to keychain
