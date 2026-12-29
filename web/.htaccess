@@ -1,0 +1,33 @@
+# SPA Flutter Web sous /web/ — Hostinger (Apache / LiteSpeed)
+<IfModule mod_mime.c>
+  AddType application/wasm .wasm
+  AddType application/javascript .js .mjs
+</IfModule>
+
+<FilesMatch "\.wasm$">
+  <IfModule mod_headers.c>
+    Header set Content-Type "application/wasm"
+  </IfModule>
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /web/
+
+  # Fichiers statiques existants (js, assets, images…)
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+
+  # Toutes les autres URLs → index.html (GoRouter)
+  RewriteRule ^ index.html [L]
+</IfModule>
+
+# Empêcher le navigateur et le CDN Hostinger de garder en cache l'ancienne version
+<IfModule mod_headers.c>
+  <FilesMatch "^(index\.html|flutter_bootstrap\.js|flutter_service_worker\.js|flutter\.js|main.*\.dart\.js|version\.json)$">
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+    Header set Pragma "no-cache"
+    Header set Expires "0"
+  </FilesMatch>
+</IfModule>

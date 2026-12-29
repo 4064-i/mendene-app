@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <!--
+    If you are serving your web app in a path other than the root, change the
+    href value below to reflect the base path you are serving from.
+
+    The path provided below has to start and end with a slash "/" in order for
+    it to work correctly.
+
+    For more details:
+    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
+
+    This is a placeholder for base href that will be replaced by the value of
+    the `--base-href` argument provided to `flutter build`.
+  -->
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="Mendene Location — annonces immobilières au Gabon">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Mendene Location">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <title>Mendene Location</title>
+  <link rel="manifest" href="manifest.json">
+</head>
+<body>
+  <script>
+    (async function () {
+      const APP_VER = '1.2.7+13';
+      let reloaded = false;
+      try {
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          if (regs.length > 0) {
+            await Promise.all(regs.map((r) => r.unregister()));
+            reloaded = true;
+          }
+        }
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          if (keys.length > 0) {
+            await Promise.all(keys.map((k) => caches.delete(k)));
+          }
+        }
+        if (reloaded && sessionStorage.getItem('mendene_sw_cleared') !== APP_VER) {
+          sessionStorage.setItem('mendene_sw_cleared', APP_VER);
+          window.location.reload();
+          return;
+        }
+      } catch (_) {}
+
+      const s = document.createElement('script');
+      s.src = 'flutter_bootstrap.js?v=' + encodeURIComponent(APP_VER);
+      s.async = true;
+      document.body.appendChild(s);
+    })();
+  </script>
+</body>
+</html>

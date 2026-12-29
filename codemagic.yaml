@@ -1,0 +1,60 @@
+workflows:
+  android-release:
+    name: Mendene Android Release (Play Store AAB)
+    max_build_duration: 60
+    environment:
+      flutter: stable
+    scripts:
+      - name: Set up keystore if provided
+        script: |
+          if [ -n "$CM_KEYSTORE" ]; then
+            echo "$CM_KEYSTORE" | base64 --decode > android/app/upload-keystore.jks
+            cat <<EOF > android/key.properties
+          storePassword=$CM_KEYSTORE_PASSWORD
+          keyPassword=$CM_KEY_PASSWORD
+          keyAlias=$CM_KEY_ALIAS
+          storeFile=upload-keystore.jks
+          EOF
+          fi
+      - name: Get Flutter packages
+        script: flutter pub get
+      - name: Run Flutter analyze & tests
+        script: |
+          flutter analyze
+          flutter test
+      - name: Build Android App Bundle
+        script: flutter build appbundle --release
+    artifacts:
+      - build/app/outputs/bundle/release/*.aab
+
+  ios-release:
+    name: Mendene iOS Release (App Store IPA)
+    max_build_duration: 60
+    integrations:
+      app_store_connect: MendeneAppleKey
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.mendene.mendene
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Set up code signing settings on Xcode project
+        script: xcode-project use-profiles
+      - name: Get Flutter packages
+        script: flutter pub get
+      - name: Run Flutter analyze & tests
+        script: |
+          flutter analyze
+          flutter test
+      - name: Install CocoaPods
+        script: find . -name "Podfile" -execdir pod install \;
+      - name: Build iOS IPA
+        script: flutter build ipa --release --export-options-plist=/Users/builder/export_options.plist
+    artifacts:
+      - build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
