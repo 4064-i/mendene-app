@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import '../../../core/constants/app_config.dart';
 import '../../../core/network/api_providers.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -242,8 +243,6 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     final isMainAdmin = currentUser?.isAdmin == true;
     final dashAsync = ref.watch(adminDashboardProvider);
     final statsAsync = ref.watch(adminDetailedStatsProvider(_period));
-    final usersAsync = ref.watch(adminUsersProvider);
-    final housesAsync = ref.watch(adminHousesProvider);
     final unlocksAsync = ref.watch(adminUnlocksProvider);
     final bannedAsync = ref.watch(adminBannedPhonesProvider);
 
@@ -491,137 +490,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 ),
               ],
             ),
-            usersAsync.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('Erreur : $e')),
-              data: (users) => ListView.separated(
-                padding: const EdgeInsets.all(12),
-                itemCount: users.length,
-                separatorBuilder: (_, _) => const Divider(height: 1),
-                itemBuilder: (_, i) {
-                  final u = users[i];
-                  final banned = u['is_banned'] == true || u['is_banned'] == 1;
-                  return ListTile(
-                    title: Text('${u['first_name']} ${u['last_name']}'),
-                    subtitle: Text('${u['phone']} • ${u['role']}'),
-                    trailing: isMainAdmin
-                        ? Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                icon: Icon(
-                                  banned ? Icons.lock_open : Icons.block,
-                                  color: banned ? Colors.green : Colors.orange,
-                                ),
-                                tooltip: banned
-                                    ? 'Débannir'
-                                    : 'Bannir cet utilisateur',
-                                onPressed: () async {
-                                  await ref
-                                      .read(apiClientProvider)
-                                      .dio
-                                      .post('/admin/users/${u['id']}/ban');
-                                  ref.invalidate(adminUsersProvider);
-                                },
-                              ),
-                              IconButton(
-                                icon: const Icon(
-                                  Icons.delete_outline,
-                                  color: Colors.red,
-                                ),
-                                tooltip: 'Supprimer',
-                                onPressed: () async {
-                                  final ok = await showDialog<bool>(
-                                    context: context,
-                                    builder: (ctx) => AlertDialog(
-                                      title: const Text(
-                                        'Supprimer cet utilisateur ?',
-                                      ),
-                                      content: Text(
-                                        'Cette action supprimera définitivement ${u['first_name']} ${u['last_name']}.',
-                                      ),
-                                      actions: [
-                                        TextButton(
-                                          onPressed: () =>
-                                              Navigator.pop(ctx, false),
-                                          child: const Text('Annuler'),
-                                        ),
-                                        FilledButton(
-                                          style: FilledButton.styleFrom(
-                                            backgroundColor: MendeneColors.danger,
-                                          ),
-                                          onPressed: () =>
-                                              Navigator.pop(ctx, true),
-                                          child: const Text('Supprimer'),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                  if (ok == true) {
-                                    await ref
-                                        .read(apiClientProvider)
-                                        .dio
-                                        .delete('/admin/users/${u['id']}');
-                                    ref.invalidate(adminUsersProvider);
-                                    ref.invalidate(adminDashboardProvider);
-                                  }
-                                },
-                              ),
-                            ],
-                          )
-                        : null,
-                  );
-                },
-              ),
-            ),
-            housesAsync.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('Erreur : $e')),
-              data: (houses) => ListView.separated(
-                padding: const EdgeInsets.all(12),
-                itemCount: houses.length,
-                separatorBuilder: (_, _) => const Divider(height: 1),
-                itemBuilder: (_, i) {
-                  final h = houses[i];
-                  return ListTile(
-                    title: Text(h['title']?.toString() ?? ''),
-                    subtitle: Text('${h['city']} • ${h['status']}'),
-                    onTap: () => context.push('/house/${h['id']}'),
-                    trailing: PopupMenuButton<String>(
-                      onSelected: (action) async {
-                        final dio = ref.read(apiClientProvider).dio;
-                        if (action == 'delete') {
-                          await dio.delete('/admin/houses/${h['id']}');
-                        } else {
-                          await dio.post(
-                            '/admin/houses/${h['id']}/status',
-                            data: {'status': action},
-                          );
-                        }
-                        ref.invalidate(adminHousesProvider);
-                      },
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(value: 'active', child: Text('Activer')),
-                        PopupMenuItem(value: 'rented', child: Text('Loué')),
-                        PopupMenuItem(value: 'sold', child: Text('Vendu')),
-                        PopupMenuItem(
-                          value: 'inactive',
-                          child: Text('Inactif (Masqué)'),
-                        ),
-                        PopupMenuDivider(),
-                        PopupMenuItem(
-                          value: 'delete',
-                          child: Text(
-                            'Supprimer',
-                            style: TextStyle(color: Colors.red),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ),
+            _AdminUsersTab(isMainAdmin: isMainAdmin),
+            const AdminHousesTab(canManage: true),
             const _AdminTransactionsTab(),
             unlocksAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
@@ -697,6 +567,612 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AdminUsersTab extends ConsumerStatefulWidget {
+  final bool isMainAdmin;
+
+  const _AdminUsersTab({required this.isMainAdmin});
+
+  @override
+  ConsumerState<_AdminUsersTab> createState() => _AdminUsersTabState();
+}
+
+class _AdminUsersTabState extends ConsumerState<_AdminUsersTab> {
+  final _searchCtrl = TextEditingController();
+  String _query = '';
+  String _roleFilter = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  String _roleLabel(String role) {
+    switch (role) {
+      case 'owner':
+        return 'Propriétaire';
+      case 'admin':
+        return 'Admin';
+      case 'sub_admin':
+        return 'Sous-admin';
+      case 'associer':
+        return 'Associé';
+      default:
+        return 'Chercheur / Locataire';
+    }
+  }
+
+  bool _matchesUser(Map<String, dynamic> u) {
+    final role = u['role']?.toString() ?? 'seeker';
+    final banned = u['is_banned'] == true || u['is_banned'] == 1;
+
+    if (_roleFilter == 'banned' && !banned) return false;
+    if (_roleFilter.isNotEmpty && _roleFilter != 'banned' && role != _roleFilter) {
+      return false;
+    }
+
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return true;
+
+    final firstName = (u['first_name']?.toString() ?? '').toLowerCase();
+    final lastName = (u['last_name']?.toString() ?? '').toLowerCase();
+    final fullName = '$firstName $lastName'.trim();
+    final phone = (u['phone']?.toString() ?? '').toLowerCase();
+    final idStr = (u['id']?.toString() ?? '').toLowerCase();
+    final roleLabel = _roleLabel(role).toLowerCase();
+
+    final normalizedPhone = phone.replaceAll(RegExp(r'[\s\-\.\+]'), '');
+    final normalizedQuery = q.replaceAll(RegExp(r'[\s\-\.\+]'), '');
+    final altQueryPhone = normalizedQuery.startsWith('0') && normalizedQuery.length >= 2
+        ? '241${normalizedQuery.substring(1)}'
+        : normalizedQuery;
+
+    return fullName.contains(q) ||
+        firstName.contains(q) ||
+        lastName.contains(q) ||
+        phone.contains(q) ||
+        (normalizedQuery.isNotEmpty &&
+            (normalizedPhone.contains(normalizedQuery) ||
+                normalizedPhone.contains(altQueryPhone))) ||
+        role.toLowerCase().contains(q) ||
+        roleLabel.contains(q) ||
+        idStr == q;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final usersAsync = ref.watch(adminUsersProvider);
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+          child: TextField(
+            controller: _searchCtrl,
+            decoration: InputDecoration(
+              hintText: 'Rechercher nom, prénom, téléphone, rôle...',
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _searchCtrl.text.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.clear_rounded),
+                      onPressed: () {
+                        _searchCtrl.clear();
+                        setState(() => _query = '');
+                      },
+                    )
+                  : null,
+            ),
+            onChanged: (v) => setState(() => _query = v),
+          ),
+        ),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Row(
+            children: [
+              for (final item in const [
+                ('', 'Tous'),
+                ('seeker', 'Chercheurs'),
+                ('owner', 'Propriétaires'),
+                ('banned', 'Bannis'),
+                ('sub_admin', 'Sous-admins'),
+                ('associer', 'Associés'),
+                ('admin', 'Admins'),
+              ])
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(item.$2),
+                    selected: _roleFilter == item.$1,
+                    onSelected: (_) => setState(() => _roleFilter = item.$1),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: usersAsync.when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (e, _) => Center(child: Text('Erreur : $e')),
+            data: (users) {
+              final filtered = users.where(_matchesUser).toList();
+              if (filtered.isEmpty) {
+                return const Center(
+                  child: Text('Aucun utilisateur trouvé pour cette recherche.'),
+                );
+              }
+              return RefreshIndicator(
+                onRefresh: () async => ref.invalidate(adminUsersProvider),
+                child: ListView.separated(
+                  padding: const EdgeInsets.all(12),
+                  itemCount: filtered.length,
+                  separatorBuilder: (_, _) => const Divider(height: 1),
+                  itemBuilder: (_, i) {
+                    final u = filtered[i];
+                    final role = u['role']?.toString() ?? 'seeker';
+                    final banned =
+                        u['is_banned'] == true || u['is_banned'] == 1;
+                    return ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor: banned
+                            ? MendeneColors.danger.withValues(alpha: 0.14)
+                            : MendeneColors.primary.withValues(alpha: 0.12),
+                        child: Icon(
+                          banned ? Icons.block : Icons.person_outline_rounded,
+                          color: banned
+                              ? MendeneColors.danger
+                              : MendeneColors.primary,
+                        ),
+                      ),
+                      title: Text(
+                        '${u['first_name'] ?? ''} ${u['last_name'] ?? ''}'.trim(),
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: Text(
+                        '${u['phone'] ?? ''} • ${_roleLabel(role)}${banned ? ' • BANNI' : ''}',
+                      ),
+                      trailing: widget.isMainAdmin
+                          ? Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  icon: Icon(
+                                    banned ? Icons.lock_open : Icons.block,
+                                    color:
+                                        banned ? Colors.green : Colors.orange,
+                                  ),
+                                  tooltip: banned
+                                      ? 'Débannir'
+                                      : 'Bannir cet utilisateur',
+                                  onPressed: () async {
+                                    await ref
+                                        .read(apiClientProvider)
+                                        .dio
+                                        .post('/admin/users/${u['id']}/ban');
+                                    ref.invalidate(adminUsersProvider);
+                                  },
+                                ),
+                                IconButton(
+                                  icon: const Icon(
+                                    Icons.delete_outline,
+                                    color: Colors.red,
+                                  ),
+                                  tooltip: 'Supprimer',
+                                  onPressed: () async {
+                                    final ok = await showDialog<bool>(
+                                      context: context,
+                                      builder: (ctx) => AlertDialog(
+                                        title: const Text(
+                                          'Supprimer cet utilisateur ?',
+                                        ),
+                                        content: Text(
+                                          'Cette action supprimera définitivement ${u['first_name']} ${u['last_name']}.',
+                                        ),
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.pop(ctx, false),
+                                            child: const Text('Annuler'),
+                                          ),
+                                          FilledButton(
+                                            style: FilledButton.styleFrom(
+                                              backgroundColor:
+                                                  MendeneColors.danger,
+                                            ),
+                                            onPressed: () =>
+                                                Navigator.pop(ctx, true),
+                                            child: const Text('Supprimer'),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                    if (ok == true) {
+                                      await ref
+                                          .read(apiClientProvider)
+                                          .dio
+                                          .delete('/admin/users/${u['id']}');
+                                      ref.invalidate(adminUsersProvider);
+                                      ref.invalidate(adminDashboardProvider);
+                                    }
+                                  },
+                                ),
+                              ],
+                            )
+                          : null,
+                    );
+                  },
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class AdminHousesTab extends ConsumerStatefulWidget {
+  final bool canManage;
+
+  const AdminHousesTab({super.key, this.canManage = true});
+
+  @override
+  ConsumerState<AdminHousesTab> createState() => _AdminHousesTabState();
+}
+
+class _AdminHousesTabState extends ConsumerState<AdminHousesTab> {
+  final _searchCtrl = TextEditingController();
+  String _query = '';
+  String _statusFilter = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  String? _resolveCoverUrl(Map<String, dynamic> h) {
+    final imagesRaw = h['images'];
+    if (imagesRaw is! List || imagesRaw.isEmpty) return null;
+
+    final images = imagesRaw.whereType<Map>().toList();
+    if (images.isEmpty) return null;
+
+    final cover = images.where(
+      (img) => img['is_cover'] == true || img['is_cover'] == 1,
+    ).firstOrNull ?? images.first;
+
+    final imagePath = cover['image_path']?.toString() ?? '';
+    if (imagePath.isNotEmpty) {
+      return AppConfig.resolveImageUrl(imagePath);
+    }
+    final fallbackUrl = cover['url']?.toString() ?? '';
+    if (fallbackUrl.isNotEmpty) {
+      return AppConfig.resolveImageUrl(fallbackUrl);
+    }
+    return null;
+  }
+
+  (String, Color) _statusBadge(String status) {
+    switch (status) {
+      case 'active':
+        return ('Active', MendeneColors.success);
+      case 'rented':
+        return ('Loué', Colors.blue);
+      case 'sold':
+        return ('Vendu', Colors.orange);
+      default:
+        return ('Inactif', MendeneColors.danger);
+    }
+  }
+
+  bool _matchesHouse(Map<String, dynamic> h) {
+    final status = h['status']?.toString() ?? 'active';
+    if (_statusFilter.isNotEmpty && status != _statusFilter) {
+      return false;
+    }
+
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return true;
+
+    final title = (h['title']?.toString() ?? '').toLowerCase();
+    final city = (h['city']?.toString() ?? '').toLowerCase();
+    final district = (h['district']?.toString() ?? '').toLowerCase();
+    final province = (h['province']?.toString() ?? '').toLowerCase();
+    final priceRaw = (h['price']?.toString() ?? '').toLowerCase();
+    final priceDigits = priceRaw.replaceAll(RegExp(r'\D'), '');
+    final kind = (h['property_kind']?.toString() ?? '').toLowerCase();
+    final idStr = (h['id']?.toString() ?? '').toLowerCase();
+    final statusLabel = _statusBadge(status).$1.toLowerCase();
+
+    final owner = h['owner'] is Map ? h['owner'] as Map : null;
+    final ownerName = owner != null
+        ? '${owner['first_name'] ?? ''} ${owner['last_name'] ?? ''}'
+            .trim()
+            .toLowerCase()
+        : '';
+    final ownerPhone = (owner?['phone']?.toString() ?? '').toLowerCase();
+
+    final qDigits = q.replaceAll(RegExp(r'[\s.,]+'), '');
+    final altPhone = qDigits.startsWith('0') && qDigits.length >= 2
+        ? '241${qDigits.substring(1)}'
+        : qDigits;
+
+    return title.contains(q) ||
+        city.contains(q) ||
+        district.contains(q) ||
+        province.contains(q) ||
+        kind.contains(q) ||
+        status.toLowerCase().contains(q) ||
+        statusLabel.contains(q) ||
+        ownerName.contains(q) ||
+        ownerPhone.contains(q) ||
+        (altPhone.isNotEmpty &&
+            ownerPhone.replaceAll(RegExp(r'\D'), '').contains(altPhone)) ||
+        idStr == q ||
+        priceRaw.contains(q) ||
+        (qDigits.isNotEmpty && priceDigits.contains(qDigits));
+  }
+
+  String _formatPrice(dynamic rawPrice) {
+    final val = double.tryParse(rawPrice?.toString() ?? '0') ?? 0;
+    return '${NumberFormat('#,###', 'fr_FR').format(val.round())} FCFA';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final housesAsync = ref.watch(adminHousesProvider);
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+          child: TextField(
+            controller: _searchCtrl,
+            decoration: InputDecoration(
+              hintText: 'Rechercher titre, ville, quartier, prix, propriétaire...',
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _searchCtrl.text.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.clear_rounded),
+                      onPressed: () {
+                        _searchCtrl.clear();
+                        setState(() => _query = '');
+                      },
+                    )
+                  : null,
+            ),
+            onChanged: (v) => setState(() => _query = v),
+          ),
+        ),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Row(
+            children: [
+              for (final item in const [
+                ('', 'Toutes'),
+                ('active', 'Actives'),
+                ('rented', 'Louées'),
+                ('sold', 'Vendues'),
+                ('inactive', 'Inactives'),
+              ])
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(item.$2),
+                    selected: _statusFilter == item.$1,
+                    onSelected: (_) => setState(() => _statusFilter = item.$1),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: housesAsync.when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (e, _) => Center(child: Text('Erreur : $e')),
+            data: (houses) {
+              final filtered = houses.where(_matchesHouse).toList();
+              if (filtered.isEmpty) {
+                return const Center(
+                  child: Text('Aucune annonce trouvée pour cette recherche.'),
+                );
+              }
+              return RefreshIndicator(
+                onRefresh: () async => ref.invalidate(adminHousesProvider),
+                child: ListView.separated(
+                  padding: const EdgeInsets.all(12),
+                  itemCount: filtered.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  itemBuilder: (_, i) {
+                    final h = filtered[i];
+                    final coverUrl = _resolveCoverUrl(h);
+                    final status = h['status']?.toString() ?? 'active';
+                    final (badgeLabel, badgeColor) = _statusBadge(status);
+                    final owner = h['owner'] is Map ? h['owner'] as Map : null;
+                    final ownerName = owner != null
+                        ? '${owner['first_name'] ?? ''} ${owner['last_name'] ?? ''}'
+                            .trim()
+                        : '';
+                    final district = h['district']?.toString() ?? '';
+                    final city = h['city']?.toString() ?? '';
+                    final location = [district, city]
+                        .where((e) => e.trim().isNotEmpty)
+                        .join(', ');
+
+                    return Card(
+                      margin: EdgeInsets.zero,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => context.push('/house/${h['id']}'),
+                        child: Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: SizedBox(
+                                  width: 68,
+                                  height: 68,
+                                  child: coverUrl != null
+                                      ? Image.network(
+                                          coverUrl,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, _, _) =>
+                                              _HouseCoverPlaceholder(),
+                                        )
+                                      : const _HouseCoverPlaceholder(),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      h['title']?.toString() ?? '',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 14.5,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      '${location.isNotEmpty ? '$location • ' : ''}${_formatPrice(h['price'])}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        color: MendeneColors.textSecondary,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 5),
+                                    Row(
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: badgeColor.withValues(
+                                              alpha: 0.14,
+                                            ),
+                                            borderRadius: BorderRadius.circular(
+                                              10,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            badgeLabel,
+                                            style: TextStyle(
+                                              color: badgeColor,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ),
+                                        if (ownerName.isNotEmpty) ...[
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              ownerName,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 11.5,
+                                                color:
+                                                    MendeneColors.textSecondary,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (widget.canManage)
+                                PopupMenuButton<String>(
+                                  onSelected: (action) async {
+                                    final dio =
+                                        ref.read(apiClientProvider).dio;
+                                    if (action == 'delete') {
+                                      await dio.delete(
+                                        '/admin/houses/${h['id']}',
+                                      );
+                                    } else {
+                                      await dio.post(
+                                        '/admin/houses/${h['id']}/status',
+                                        data: {'status': action},
+                                      );
+                                    }
+                                    ref.invalidate(adminHousesProvider);
+                                  },
+                                  itemBuilder: (_) => const [
+                                    PopupMenuItem(
+                                      value: 'active',
+                                      child: Text('Activer'),
+                                    ),
+                                    PopupMenuItem(
+                                      value: 'rented',
+                                      child: Text('Loué'),
+                                    ),
+                                    PopupMenuItem(
+                                      value: 'sold',
+                                      child: Text('Vendu'),
+                                    ),
+                                    PopupMenuItem(
+                                      value: 'inactive',
+                                      child: Text('Inactif (Masqué)'),
+                                    ),
+                                    PopupMenuDivider(),
+                                    PopupMenuItem(
+                                      value: 'delete',
+                                      child: Text(
+                                        'Supprimer',
+                                        style: TextStyle(color: Colors.red),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _HouseCoverPlaceholder extends StatelessWidget {
+  const _HouseCoverPlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: MendeneColors.lilac.withValues(alpha: 0.25),
+      child: const Center(
+        child: Icon(
+          Icons.home_work_outlined,
+          color: MendeneColors.primary,
+          size: 26,
         ),
       ),
     );

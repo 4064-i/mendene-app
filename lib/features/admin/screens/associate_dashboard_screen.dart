@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import '../../../core/network/api_providers.dart';
 import '../../../core/theme/app_colors.dart';
 import 'admin_dashboard_screen.dart';
@@ -98,7 +97,6 @@ class AssociateDashboardScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final dashAsync = ref.watch(associateDashboardProvider);
-    final housesAsync = ref.watch(adminHousesProvider);
 
     return DefaultTabController(
       length: 2,
@@ -161,23 +159,7 @@ class AssociateDashboardScreen extends ConsumerWidget {
                 );
               },
             ),
-            housesAsync.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('Erreur : $e')),
-              data: (houses) => ListView.separated(
-                padding: const EdgeInsets.all(12),
-                itemCount: houses.length,
-                separatorBuilder: (_, _) => const Divider(height: 1),
-                itemBuilder: (_, i) {
-                  final h = houses[i];
-                  return ListTile(
-                    title: Text(h['title']?.toString() ?? ''),
-                    subtitle: Text('${h['city']} • ${h['status']}'),
-                    onTap: () => context.push('/house/${h['id']}'),
-                  );
-                },
-              ),
-            ),
+            const AdminHousesTab(canManage: false),
           ],
         ),
       ),
